@@ -241,7 +241,7 @@ namespace RvtHarness.Runtime
                     if (usedFallback)
                     {
                         res.Pinned = true;
-                        res.PinReason = "Loaded via non-collectible Assembly.Load fallback (DllImport or COM interface on Revit 2024).";
+                        res.PinReason = "Loaded via non-collectible Assembly.Load fallback (DllImport or COM interface on .NET Framework Revit).";
                         res.LeakedBytes = peBytes.Length;
                         TotalLeakedBytes += peBytes.Length;
                         PinnedRunCount++;

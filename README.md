@@ -1,6 +1,6 @@
 # rvt — Revit Agent Harness
 
-MIT-licensed Rust + C# agent harness for driving Autodesk Revit 2024–2027 on Windows: multi-agent locking and FIFO leases, central-model conflict protection, memory pressure and admission control, dialog watchdog, unloadable C# script execution (`RunAndCollect` IL rebuilding on Revit 2024 / .NET Framework 4.8 and collectible `AssemblyLoadContext` on Revit 2025–2027 / .NET 8–10), and a tamper-evident SHA-256 SQLite blame ledger.
+MIT-licensed Rust + C# agent harness for driving Autodesk Revit 2024–2027 (2020–2023 experimental) on Windows: multi-agent locking and FIFO leases, central-model conflict protection, memory pressure and admission control, dialog watchdog, unloadable C# script execution (`RunAndCollect` IL rebuilding on Revit 2020–2024 / .NET Framework 4.8 and collectible `AssemblyLoadContext` on Revit 2025–2027 / .NET 8–10), and a tamper-evident SHA-256 SQLite blame ledger.
 
 See [skill/SKILL.md](skill/SKILL.md) for the agent CLI usage guide.
 
@@ -13,7 +13,9 @@ Signed Windows x64 `rvt.exe` binaries (with `SKILL.md` and `rvt.exe.sha256`) are
 Prerequisites on Windows x64:
 - Rust (stable toolchain)
 - .NET 8 and .NET 10 SDKs
-- Autodesk Revit 2024–2027 (required at runtime, not to compile)
+- Autodesk Revit 2020–2027 (required at runtime, not to compile)
+
+Revit 2020–2023 support is experimental: the add-in and scripts compile against those API versions but have not been verified on live installs. Try it on a copy of a model first.
 
 Build an unsigned self-contained `rvt.exe` bundle:
 

@@ -606,7 +606,7 @@ namespace RvtHarness.Host
                 var item = new Dictionary<string, object?>
                 {
                     ["unique_id"] = elem.UniqueId,
-                    ["element_id"] = elem.Id.Value,
+                    ["element_id"] = elem.Id.ToInt64(),
                     ["name"] = elem.Name,
                     ["category"] = elem.Category?.Name
                 };
@@ -695,7 +695,7 @@ namespace RvtHarness.Host
                     Element? found = null;
                     if (long.TryParse(trimmed, out long numId))
                     {
-                        found = doc.GetElement(new ElementId(numId));
+                        found = doc.GetElement(ElementIdCompat.FromInt64(numId));
                     }
                     if (found == null)
                     {
@@ -797,7 +797,7 @@ namespace RvtHarness.Host
                 Result = new Dictionary<string, object?>
                 {
                     ["path"] = fullOutPath,
-                    ["view_id"] = targetView.Id.Value,
+                    ["view_id"] = targetView.Id.ToInt64(),
                     ["view_unique_id"] = targetView.UniqueId,
                     ["view_name"] = targetView.Name,
                     ["view_type"] = targetView.ViewType.ToString(),
@@ -837,7 +837,7 @@ namespace RvtHarness.Host
 
             if (long.TryParse(needle, out long numId))
             {
-                var byId = views.FirstOrDefault(v => v.Id.Value == numId);
+                var byId = views.FirstOrDefault(v => v.Id.ToInt64() == numId);
                 if (byId != null) return byId;
             }
             var byUid = views.FirstOrDefault(v => string.Equals(v.UniqueId, needle, StringComparison.OrdinalIgnoreCase));
@@ -907,7 +907,7 @@ namespace RvtHarness.Host
                 }
                 var saveOpts = new SaveOptions { PreviewViewId = targetView.Id };
                 doc.Save(saveOpts);
-                result["preview_view_id"] = targetView.Id.Value;
+                result["preview_view_id"] = targetView.Id.ToInt64();
                 result["preview_view_name"] = targetView.Name;
                 result["preview_view_type"] = targetView.ViewType.ToString();
             }
@@ -1091,8 +1091,8 @@ namespace RvtHarness.Host
                     if (remaining-- <= 0) break;
                     txc.Deleted.Add(new ElementChangeDto
                     {
-                        UniqueId = $"deleted:{id.Value}",
-                        ElementId = id.Value,
+                        UniqueId = $"deleted:{id.ToInt64()}",
+                        ElementId = id.ToInt64(),
                         Action = "deleted"
                     });
                 }
@@ -1332,8 +1332,8 @@ namespace RvtHarness.Host
             var elem = doc.GetElement(id);
             return new ElementChangeDto
             {
-                UniqueId = elem?.UniqueId ?? $"elem:{id.Value}",
-                ElementId = id.Value,
+                UniqueId = elem?.UniqueId ?? $"elem:{id.ToInt64()}",
+                ElementId = id.ToInt64(),
                 Category = elem?.Category?.Name,
                 Action = action
             };
@@ -1358,7 +1358,7 @@ namespace RvtHarness.Host
                 StorageType.String => p.AsString(),
                 StorageType.Integer => p.AsInteger().ToString(),
                 StorageType.Double => p.AsDouble().ToString("G15"),
-                StorageType.ElementId => p.AsElementId().Value.ToString(),
+                StorageType.ElementId => p.AsElementId().ToInt64().ToString(),
                 _ => null
             };
         }
@@ -1379,6 +1379,14 @@ namespace RvtHarness.Host
             return 2026;
 #elif REVIT2025
             return 2025;
+#elif REVIT2023
+            return 2023;
+#elif REVIT2022
+            return 2022;
+#elif REVIT2021
+            return 2021;
+#elif REVIT2020
+            return 2020;
 #else
             return 2024;
 #endif

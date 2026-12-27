@@ -19,7 +19,7 @@ use uuid::Uuid;
 #[command(
     name = "rvt",
     version,
-    about = "rvt — Revit Agent Harness (multi-agent broker, locking, memory protection & blame ledger for Revit 2024–2027)"
+    about = "rvt — Revit Agent Harness (multi-agent broker, locking, memory protection & blame ledger for Revit 2024–2027; 2020–2023 experimental)"
 )]
 struct Cli {
     /// Override agent label (or set RVT_AGENT)
@@ -65,7 +65,7 @@ enum Commands {
     },
     /// Verify Revit installations, add-in approvals, compile server, broker, and unguarded instances
     Doctor,
-    /// List installed Revit 2024–2027 versions on this workstation
+    /// List installed Revit 2020–2027 versions on this workstation (2020–2023 are experimental)
     Installs,
     /// Inspect .rvt/.rfa files without launching Revit
     File {

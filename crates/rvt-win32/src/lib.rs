@@ -10,8 +10,9 @@ pub use overlay::{
 
 use anyhow::{anyhow, Context, Result};
 use rvt_protocol::{
-    addin_id_for_year, DialogObservation, InstanceMetrics, MachineSnapshot, PressureLevel,
-    RevitInstall, SUPPORTED_YEARS,
+    addin_id_for_year, default_tfm_for_year, is_experimental_year, uses_net_framework,
+    DialogObservation, InstanceMetrics, MachineSnapshot, PressureLevel, RevitInstall,
+    SUPPORTED_YEARS,
 };
 use std::collections::HashMap;
 use std::ffi::{c_void, OsString};
@@ -539,6 +540,7 @@ pub fn discover_revit_installs(addins_root_override: Option<&Path>) -> Vec<Revit
 
         installs.push(RevitInstall {
             year,
+            experimental: is_experimental_year(year),
             install_dir: install_dir.to_string_lossy().into_owned(),
             revit_exe: revit_exe.to_string_lossy().into_owned(),
             revit_api_dll: revit_api_dll.to_string_lossy().into_owned(),
@@ -553,8 +555,8 @@ pub fn discover_revit_installs(addins_root_override: Option<&Path>) -> Vec<Revit
 }
 
 pub fn detect_revit_tfm(year: u16, install_dir: &Path) -> String {
-    if year == 2024 {
-        return "net48".to_string();
+    if uses_net_framework(year) {
+        return default_tfm_for_year(year).to_string();
     }
     let rc_path = install_dir.join("RevitAPI.runtimeconfig.json");
     if let Ok(text) = std::fs::read_to_string(&rc_path) {
@@ -568,11 +570,7 @@ pub fn detect_revit_tfm(year: u16, install_dir: &Path) -> String {
             }
         }
     }
-    if year >= 2027 {
-        "net10.0".to_string()
-    } else {
-        "net8.0".to_string()
-    }
+    default_tfm_for_year(year).to_string()
 }
 
 pub fn check_addin_approval(year: u16, addin_id: &str) -> Result<bool> {
@@ -953,13 +951,24 @@ mod tests {
     fn discovers_installed_revit_versions_readonly() {
         let installs = discover_revit_installs(None);
         for inst in &installs {
-            if inst.year == 2024 {
+            assert_eq!(inst.experimental, is_experimental_year(inst.year));
+            if inst.year <= 2024 {
                 assert_eq!(inst.target_tfm, "net48");
             }
             if inst.year == 2026 {
                 assert!(inst.target_tfm == "net8.0" || inst.target_tfm == "net10.0");
             }
         }
+    }
+
+    #[test]
+    fn detects_tfm_without_a_runtimeconfig() {
+        let missing = Path::new(r"C:\rvt-no-such-revit-folder");
+        for year in 2020..=2024 {
+            assert_eq!(detect_revit_tfm(year, missing), "net48", "Revit {year}");
+        }
+        assert_eq!(detect_revit_tfm(2026, missing), "net8.0");
+        assert_eq!(detect_revit_tfm(2027, missing), "net10.0");
     }
 
     #[test]

@@ -2,7 +2,29 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const SUPPORTED_YEARS: [u16; 4] = [2024, 2025, 2026, 2027];
+pub const SUPPORTED_YEARS: [u16; 8] = [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027];
+
+pub const EXPERIMENTAL_YEARS: [u16; 4] = [2020, 2021, 2022, 2023];
+
+pub const LAST_NET_FRAMEWORK_YEAR: u16 = 2024;
+
+pub fn is_experimental_year(year: u16) -> bool {
+    EXPERIMENTAL_YEARS.contains(&year)
+}
+
+pub fn uses_net_framework(year: u16) -> bool {
+    year <= LAST_NET_FRAMEWORK_YEAR
+}
+
+pub fn default_tfm_for_year(year: u16) -> &'static str {
+    if uses_net_framework(year) {
+        "net48"
+    } else if year >= 2027 {
+        "net10.0"
+    } else {
+        "net8.0"
+    }
+}
 
 pub const DEFAULT_BROKER_PIPE: &str = r"\\.\pipe\rvt-broker-v1";
 
@@ -12,6 +34,10 @@ pub fn host_pipe_name(pid: u32) -> String {
 
 pub fn addin_id_for_year(year: u16) -> Option<&'static str> {
     match year {
+        2020 => Some("8c4b9e10-2020-4f1a-9b3c-7d2e8a1f0020"),
+        2021 => Some("8c4b9e10-2021-4f1a-9b3c-7d2e8a1f0021"),
+        2022 => Some("8c4b9e10-2022-4f1a-9b3c-7d2e8a1f0022"),
+        2023 => Some("8c4b9e10-2023-4f1a-9b3c-7d2e8a1f0023"),
         2024 => Some("8c4b9e10-2024-4f1a-9b3c-7d2e8a1f0024"),
         2025 => Some("8c4b9e10-2025-4f1a-9b3c-7d2e8a1f0025"),
         2026 => Some("8c4b9e10-2026-4f1a-9b3c-7d2e8a1f0026"),
@@ -177,6 +203,8 @@ impl CentralIdentity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RevitInstall {
     pub year: u16,
+    #[serde(default)]
+    pub experimental: bool,
     pub install_dir: String,
     pub revit_exe: String,
     pub revit_api_dll: String,
@@ -295,6 +323,8 @@ pub struct InstanceSummary {
     pub instance_id: String,
     pub pid: u32,
     pub year: u16,
+    #[serde(default)]
+    pub experimental: bool,
     pub build: Option<String>,
     pub managed: bool,
     pub state: InstanceState,
@@ -820,4 +850,50 @@ pub struct CentralClaimSummary {
     pub revit_year: u16,
     pub session_name: Option<String>,
     pub doc_id: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn every_supported_year_has_its_own_addin_id() {
+        let ids: HashSet<&str> = SUPPORTED_YEARS
+            .iter()
+            .map(|y| addin_id_for_year(*y).unwrap_or_else(|| panic!("no AddInId for {y}")))
+            .collect();
+        assert_eq!(ids.len(), SUPPORTED_YEARS.len());
+    }
+
+    #[test]
+    fn published_addin_ids_never_change() {
+        for (year, id) in [
+            (2024, "8c4b9e10-2024-4f1a-9b3c-7d2e8a1f0024"),
+            (2025, "8c4b9e10-2025-4f1a-9b3c-7d2e8a1f0025"),
+            (2026, "8c4b9e10-2026-4f1a-9b3c-7d2e8a1f0026"),
+            (2027, "8c4b9e10-2027-4f1a-9b3c-7d2e8a1f0027"),
+        ] {
+            assert_eq!(addin_id_for_year(year), Some(id));
+        }
+    }
+
+    #[test]
+    fn experimental_years_are_supported_and_exclude_released_ones() {
+        assert!(EXPERIMENTAL_YEARS.iter().all(|y| SUPPORTED_YEARS.contains(y)));
+        for year in 2024..=2027 {
+            assert!(!is_experimental_year(year), "Revit {year}");
+        }
+        assert!(!is_experimental_year(2019), "unsupported is not experimental");
+    }
+
+    #[test]
+    fn default_tfm_follows_revits_runtime() {
+        for year in 2020..=2024 {
+            assert_eq!(default_tfm_for_year(year), "net48", "Revit {year}");
+        }
+        assert_eq!(default_tfm_for_year(2025), "net8.0");
+        assert_eq!(default_tfm_for_year(2026), "net8.0");
+        assert_eq!(default_tfm_for_year(2027), "net10.0");
+    }
 }

@@ -20,14 +20,16 @@ if ($Sign -and -not (Test-Path -LiteralPath $ResolvedSignScript -PathType Leaf))
     throw "Signing script not found at '$ResolvedSignScript'. Omit -Sign for an unsigned build, or pass -SignScript."
 }
 
+$RevitYears = @("2020", "2021", "2022", "2023", "2024", "2025", "2026", "2027")
+
 $DotnetPathMapArg = "-p:PathMap=$RepoRoot=/_/"
 
 Write-Host "=== 1. Building rvtc compile server (net48) ===" -ForegroundColor Cyan
 dotnet build (Join-Path $DotnetDir "src\RvtCompiler\RvtCompiler.csproj") -c Release -p:ContinuousIntegrationBuild=true $DotnetPathMapArg
 if ($LASTEXITCODE -ne 0) { throw "RvtCompiler build failed" }
 
-Write-Host "=== 2. Building RvtHost add-in for Revit 2024, 2025, 2026, 2027 ===" -ForegroundColor Cyan
-foreach ($yr in @("2024", "2025", "2026", "2027")) {
+Write-Host "=== 2. Building RvtHost add-in for Revit $($RevitYears -join ', ') ===" -ForegroundColor Cyan
+foreach ($yr in $RevitYears) {
     dotnet build (Join-Path $DotnetDir "src\RvtHost\RvtHost.csproj") -c Release -p:RevitYear=$yr -p:ContinuousIntegrationBuild=true $DotnetPathMapArg
     if ($LASTEXITCODE -ne 0) { throw "RvtHost build failed for Revit $yr" }
 }
@@ -50,7 +52,7 @@ if (Test-Path $StagingDir) { Remove-Item -Recurse -Force $StagingDir }
 New-Item -ItemType Directory -Force -Path (Join-Path $StagingDir "compiler") | Out-Null
 Copy-Item -Recurse -Force (Join-Path $DotnetDir "src\RvtCompiler\bin\Release\net48\*") (Join-Path $StagingDir "compiler\")
 
-foreach ($yr in @("2024", "2025", "2026", "2027")) {
+foreach ($yr in $RevitYears) {
     $yrDst = Join-Path $StagingDir "addin\$yr"
     New-Item -ItemType Directory -Force -Path $yrDst | Out-Null
     Copy-Item -Recurse -Force (Join-Path $DotnetDir "src\RvtHost\bin\Release\revit$yr\*") $yrDst

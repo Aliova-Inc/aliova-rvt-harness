@@ -2,7 +2,7 @@
 use anyhow::Context;
 use anyhow::{anyhow, Result};
 use rvt_broker::config::{default_dialog_rules, discover_rvtc_path, BrokerConfig};
-use rvt_protocol::{addin_id_for_year, SUPPORTED_YEARS};
+use rvt_protocol::{addin_id_for_year, is_experimental_year, SUPPORTED_YEARS};
 use rvt_win32::{
     check_addin_approval, check_autostart_broker, current_desktop_name, discover_revit_installs,
     ensure_trusted_publisher_from_file, inspect_authenticode_signature, remove_autostart_broker,
@@ -62,6 +62,7 @@ impl InstallOptions {
 #[derive(Debug, Serialize)]
 pub struct YearInstallResult {
     pub year: u16,
+    pub experimental: bool,
     pub addin_id: String,
     pub addin_dll: String,
     pub manifest_path: String,
@@ -105,6 +106,17 @@ pub fn render_addin_manifest(year: u16, dll_path: &Path) -> Result<String> {
 </RevitAddIns>
 "#
     ))
+}
+
+fn years_to_install(discovered: &[u16]) -> Vec<u16> {
+    if discovered.is_empty() {
+        SUPPORTED_YEARS
+            .into_iter()
+            .filter(|y| !is_experimental_year(*y))
+            .collect()
+    } else {
+        discovered.to_vec()
+    }
 }
 
 pub fn run_install(opts: &InstallOptions) -> Result<InstallReport> {
@@ -154,15 +166,13 @@ pub fn run_install(opts: &InstallOptions) -> Result<InstallReport> {
         autostart_command = Some(format!("\"{}\" daemon", installed_exe.display()));
     }
 
-    let discovered = discover_revit_installs(Some(&opts.addins_root));
-    let years_to_install: Vec<u16> = if discovered.is_empty() {
-        SUPPORTED_YEARS.to_vec()
-    } else {
-        discovered.iter().map(|d| d.year).collect()
-    };
+    let discovered: Vec<u16> = discover_revit_installs(Some(&opts.addins_root))
+        .iter()
+        .map(|d| d.year)
+        .collect();
 
     let mut year_results = Vec::new();
-    for year in years_to_install {
+    for year in years_to_install(&discovered) {
         let addin_id = addin_id_for_year(year).unwrap().to_string();
         let dll_path = opts
             .rvt_home
@@ -197,6 +207,7 @@ pub fn run_install(opts: &InstallOptions) -> Result<InstallReport> {
 
         year_results.push(YearInstallResult {
             year,
+            experimental: is_experimental_year(year),
             addin_id,
             addin_dll: dll_path.to_string_lossy().into_owned(),
             manifest_path: manifest_path.to_string_lossy().into_owned(),
@@ -336,6 +347,12 @@ pub async fn run_doctor(cfg: &BrokerConfig) -> DoctorReport {
         ));
     }
     for inst in &installs {
+        if inst.experimental {
+            warnings.push(format!(
+                "Revit {} support is experimental: it compiles against the Revit {} API but has not been verified on a live install. Try it on a copy of a model first, and check hidden launch, add-in approval and save before relying on it.",
+                inst.year, inst.year
+            ));
+        }
         if !inst.addin_manifest_installed {
             warnings.push(format!(
                 "Revit {} add-in manifest not installed (run `rvt install` when ready).",
@@ -514,4 +531,15 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn experimental_years_are_only_installed_where_found() {
+        assert_eq!(years_to_install(&[]), [2024, 2025, 2026, 2027]);
+        assert_eq!(years_to_install(&[2022, 2026]), [2022, 2026]);
+    }
 }

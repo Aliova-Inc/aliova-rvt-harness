@@ -793,7 +793,7 @@ impl Broker {
         let revit_dir = matched.map(|i| i.install_dir.clone());
         let target_tfm = matched
             .map(|i| i.target_tfm.clone())
-            .unwrap_or_else(|| if year == 2024 { "net48" } else if year >= 2027 { "net10.0" } else { "net8.0" }.to_string());
+            .unwrap_or_else(|| rvt_protocol::default_tfm_for_year(year).to_string());
 
         let state = if documents.is_empty() {
             InstanceState::Ready
@@ -816,6 +816,7 @@ impl Broker {
             instance_id: instance_id.clone(),
             pid,
             year,
+            experimental: rvt_protocol::is_experimental_year(year),
             build,
             managed,
             state,
@@ -1200,6 +1201,7 @@ impl Broker {
             instance_id: instance_id.clone(),
             pid,
             year,
+            experimental: install.experimental,
             build: install.revit_api_version,
             managed: true,
             state: InstanceState::Launching,
@@ -1647,7 +1649,7 @@ impl Broker {
                 revit_dir,
                 runtime_dll_path: runtime_dll,
                 snippet_mode,
-                run_and_collect_checks: year == 2024,
+                run_and_collect_checks: rvt_protocol::uses_net_framework(year),
                 session_assembly_bytes_b64: prior_session_bytes,
             })
             .await
@@ -2819,6 +2821,37 @@ mod integration_tests {
     use super::*;
     use rvt_protocol::{ElementChange, HostResponse, ParameterDelta};
     use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn experimental_revit_registers_flagged_and_on_net_framework() {
+        let tmp = TempDir::new().unwrap();
+        let mut cfg = BrokerConfig::default();
+        cfg.rvt_home = tmp.path().to_path_buf();
+        cfg.enable_background_monitors = false;
+        let broker = Broker::new(cfg).unwrap();
+
+        for (pid, year, experimental) in [(4_000_000_001, 2022, true), (4_000_000_002, 2024, false)] {
+            let resp = broker
+                .handle_request(BrokerRequest {
+                    request_id: "reg".into(),
+                    caller: make_caller_context(None, Some("test".into())),
+                    command: BrokerCommand::HostRegister {
+                        instance_id: format!("inst_{year}"),
+                        pid,
+                        year,
+                        build: None,
+                        managed: false,
+                        pipe_name: rvt_protocol::host_pipe_name(pid),
+                        token: "fixture-host-token".into(),
+                        documents: vec![],
+                    },
+                })
+                .await;
+            assert!(resp.ok, "Revit {year}");
+            assert_eq!(resp.result.unwrap()["experimental"], experimental, "Revit {year}");
+            assert_eq!(broker.instances.lock().unwrap()[&pid].target_tfm, "net48", "Revit {year}");
+        }
+    }
 
     #[tokio::test]
     async fn full_broker_pipe_rvtc_ledger_and_central_claim_e2e() {

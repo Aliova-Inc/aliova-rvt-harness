@@ -1,11 +1,13 @@
 ---
 name: rvt
-description: Drive Autodesk Revit 2024–2027 safely from AI agents using the rvt harness CLI — automatic locking, multi-instance pooling, unloadable C# script execution, memory protection, central-model conflict prevention, and a tamper-evident blame ledger.
+description: Drive Autodesk Revit 2024–2027 (2020–2023 experimental) safely from AI agents using the rvt harness CLI — automatic locking, multi-instance pooling, unloadable C# script execution, memory protection, central-model conflict prevention, and a tamper-evident blame ledger.
 ---
 
 # rvt — Revit Agent Harness Skill
 
 Use `rvt` whenever you need to inspect, query, edit, save, or sync Autodesk Revit 2024–2027 models on a Windows workstation.
+
+**Revit 2020–2023 are experimental.** They compile against each year's API but have not been verified on a live Revit. When `rvt installs` or `rvt instance ls` shows `"experimental": true`, tell the user before you write to a model, work on a copy first, and do not sync to central until the user agrees. See "Scripts for Revit 2020–2023" below.
 
 ## Core Workflow
 
@@ -100,7 +102,19 @@ Define a public class with `Run(RvtContext ctx)` (with `using Autodesk.Revit.DB;
 - `ctx.Output["key"] = value`: structured JSON output returned on stdout at `.result.<key>`.
 - `ctx.SessionState["key"]`: notebook-style state shared across runs in the same session, freed when `rvt session end` runs.
 - By default, mutating runs are wrapped in a `TransactionGroup` named `rvt <run-id> · <agent>: <title>`. Throwing rolls back the entire run cleanly. Pass `--read-only` for read-only inspection or `--no-tx-group` for scripts that call `Document.Save`, `SaveAs`, `Close`, `EditFamily`, or `LoadFamily`.
-- On Revit 2024 (`RunAndCollect`), avoid `[ThreadStatic]`, `[ContextStatic]`, and `ContextBoundObject`.
+- On Revit 2020–2024 (`RunAndCollect`), avoid `[ThreadStatic]`, `[ContextStatic]`, and `ContextBoundObject`.
+
+### Scripts for Revit 2020–2023
+
+Scripts compile against the target year's own API, so a call that year doesn't have fails with `compile_error` before anything reaches Revit. The usual differences:
+
+| Need | 2020 | 2021 | 2022 | 2023 | 2024+ |
+| --- | --- | --- | --- | --- | --- |
+| Numeric element ID | `id.IntegerValue` | `id.IntegerValue` | `id.IntegerValue` | `id.IntegerValue` | `id.Value` (64-bit) |
+| Units | `DisplayUnitType` | either | `UnitTypeId` | `UnitTypeId` | `UnitTypeId` |
+| Parameter data type | `ParameterType` | `ParameterType` | either | `SpecTypeId` | `SpecTypeId` |
+| Create a floor | `doc.Create.NewFloor` | `doc.Create.NewFloor` | either | `Floor.Create` | `Floor.Create` |
+| Create a ceiling | not available | not available | `Ceiling.Create` | `Ceiling.Create` | `Ceiling.Create` |
 
 ## Error Handling Rules
 

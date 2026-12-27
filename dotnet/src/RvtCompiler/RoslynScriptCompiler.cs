@@ -15,6 +15,8 @@ namespace RvtHarness.Compiler
 {
     public sealed class RoslynScriptCompiler
     {
+        private const int LastNetFrameworkYear = 2024;
+
         private readonly ConcurrentDictionary<string, IReadOnlyList<MetadataReference>> _refCache =
             new ConcurrentDictionary<string, IReadOnlyList<MetadataReference>>(StringComparer.OrdinalIgnoreCase);
 
@@ -98,13 +100,14 @@ namespace RvtHarness.Compiler
 
                 var guardrailErrors = new List<CompileDiagnosticDto>();
                 bool checkRunAndCollect = req.RunAndCollectChecks &&
-                    (req.RevitYear == 2024 || string.Equals(req.TargetTfm, "net48", StringComparison.OrdinalIgnoreCase));
+                    (req.RevitYear <= LastNetFrameworkYear || string.Equals(req.TargetTfm, "net48", StringComparison.OrdinalIgnoreCase));
 
                 if (checkRunAndCollect)
                 {
                     AnalyzeRunAndCollectConstraints(
                         compilation,
                         syntaxTree,
+                        req.RevitYear,
                         guardrailErrors,
                         resp.FallbackReasons,
                         out bool requiresFallback);
@@ -187,6 +190,7 @@ namespace RvtHarness.Compiler
         private static void AnalyzeRunAndCollectConstraints(
             CSharpCompilation compilation,
             SyntaxTree tree,
+            int revitYear,
             List<CompileDiagnosticDto> diagnostics,
             List<string> fallbackReasons,
             out bool requiresFallback)
@@ -211,7 +215,7 @@ namespace RvtHarness.Compiler
                                 {
                                     Id = "RVT2024_001",
                                     Severity = "error",
-                                    Message = $"[ThreadStatic] field '{fieldSym.Name}' is not supported in Revit 2024 RunAndCollect assemblies. Use local variables or ctx.SessionState instead.",
+                                    Message = $"[ThreadStatic] field '{fieldSym.Name}' is not supported in Revit {revitYear} RunAndCollect assemblies. Use local variables or ctx.SessionState instead.",
                                     Line = span.StartLinePosition.Line + 1,
                                     Column = span.StartLinePosition.Character + 1
                                 });
@@ -223,7 +227,7 @@ namespace RvtHarness.Compiler
                                 {
                                     Id = "RVT2024_002",
                                     Severity = "error",
-                                    Message = $"[ContextStatic] field '{fieldSym.Name}' is not supported in Revit 2024 RunAndCollect assemblies.",
+                                    Message = $"[ContextStatic] field '{fieldSym.Name}' is not supported in Revit {revitYear} RunAndCollect assemblies.",
                                     Line = span.StartLinePosition.Line + 1,
                                     Column = span.StartLinePosition.Character + 1
                                 });
@@ -247,7 +251,7 @@ namespace RvtHarness.Compiler
                             {
                                 Id = "RVT2024_003",
                                 Severity = "error",
-                                Message = $"Type '{typeSym.Name}' derives from ContextBoundObject, which is not supported in Revit 2024 RunAndCollect assemblies.",
+                                Message = $"Type '{typeSym.Name}' derives from ContextBoundObject, which is not supported in Revit {revitYear} RunAndCollect assemblies.",
                                 Line = span.StartLinePosition.Line + 1,
                                 Column = span.StartLinePosition.Character + 1
                             });
@@ -267,7 +271,7 @@ namespace RvtHarness.Compiler
                         if (isCom)
                         {
                             requiresFallback = true;
-                            var reason = $"COM interface '{typeSym.ToDisplayString()}' requires non-collectible fallback load on Revit 2024.";
+                            var reason = $"COM interface '{typeSym.ToDisplayString()}' requires non-collectible fallback load on Revit {revitYear}.";
                             fallbackReasons.Add(reason);
                             var span = typeDecl.Identifier.GetLocation().GetLineSpan();
                             diagnostics.Add(new CompileDiagnosticDto
@@ -411,7 +415,7 @@ namespace RvtHarness.Compiler
             }
 
             string tfm = targetTfm.Trim().ToLowerInvariant();
-            if (tfm.StartsWith("net48") || revitYear == 2024 && !tfm.StartsWith("net8") && !tfm.StartsWith("net10"))
+            if (tfm.StartsWith("net48") || revitYear <= LastNetFrameworkYear && !tfm.StartsWith("net8") && !tfm.StartsWith("net10"))
             {
                 string fxDir = @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319";
                 string[] coreFx =
